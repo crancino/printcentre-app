@@ -11,6 +11,7 @@ import Banner from '@atlaskit/banner';
 // CORRECTED ICON IMPORTS for @atlaskit/icon@21
 import AlertTriangleIcon from '@atlaskit/icon/glyph/warning';
 import CheckCircleIcon from '@atlaskit/icon/glyph/check-circle';
+import InfoIcon from '@atlaskit/icon/glyph/info';
 import Modal, { ModalTransition, ModalHeader, ModalTitle, ModalBody, ModalFooter } from '@atlaskit/modal-dialog';
 import Spinner from '@atlaskit/spinner';
 // ------------------------------------------------------------------
@@ -154,6 +155,25 @@ function App() {
     view.refresh(); 
 };
 
+    const addInfoFlag = (message) => {
+        const id = Date.now();
+        const flagStyle = {
+            fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif'
+        };
+
+        const newFlag = (
+            <Flag
+                key={id}
+                id={id}
+                onDismissed={() => handleDismissFlag(id)}
+                icon={<InfoIcon label="Information" primaryColor="#0052CC" />}
+                title={<span style={flagStyle}>Jira comment not confirmed</span>}
+                description={<span style={flagStyle}>{message}</span>}
+            />
+        );
+        setFlags([newFlag]);
+    };
+
     const handleDismissFlag = (id) => {
         setFlags(currentFlags => currentFlags.filter(flag => flag.props.id !== id));
     };
@@ -178,11 +198,25 @@ function App() {
             }
         
             // After all files are uploaded successfully
+            const issueKey = isIssueView ? extensionData.issue.key : extensionData.request.key;
+            const jiraResponse = await invoke('PostComment', {content: textField, key: issueKey});
+
+            if (jiraResponse?.ok !== true) {
+                const status = typeof jiraResponse?.status === 'number'
+                    ? `Jira returned HTTP ${jiraResponse.status}${jiraResponse.statusText ? ` ${jiraResponse.statusText}` : ''}.`
+                    : 'Jira did not return a verifiable HTTP status.';
+                const details = typeof jiraResponse?.details === 'string' && jiraResponse.details
+                    ? ` Details: ${jiraResponse.details}`
+                    : '';
+
+                setIsUploading(false);
+                setUploadProgress(100);
+                addInfoFlag(`The files were uploaded to Azure, but Jira did not confirm the comment. ${status}${details} The files remain in Azure.`);
+                return;
+            }
+
             if (isIssueView) {
-                await invoke('PostComment',  {content: textField, key: extensionData.issue.key});
                 await formValueSubmit(textField);
-            } else {
-                await invoke('PostComment',  {content: textField, key: extensionData.request.key});
             }
             
             // Final SUCCESS state setup for the permanent alert

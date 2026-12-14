@@ -127,7 +127,36 @@ resolver.define('PostComment', async ({ payload, context }) => {
             },
             body: bodyData
         });
-        return response;
+
+        const result = {
+            ok: response.ok,
+            status: response.status,
+            statusText: response.statusText
+        };
+
+        if (!response.ok) {
+            const responseBody = await response.text();
+            let details = responseBody.trim();
+
+            try {
+                const parsedBody = JSON.parse(responseBody);
+                const messages = [
+                    ...(Array.isArray(parsedBody.errorMessages)
+                        ? parsedBody.errorMessages.filter((message) => typeof message === 'string')
+                        : []),
+                    ...(parsedBody.errors && typeof parsedBody.errors === 'object'
+                        ? Object.entries(parsedBody.errors).map(([field, message]) => `${field}: ${message}`)
+                        : [])
+                ];
+                if (messages.length > 0) details = messages.join('; ');
+            } catch (error) {
+                // Preserve non-JSON Jira error bodies as plain text.
+            }
+
+            result.details = details.slice(0, 500);
+        }
+
+        return result;
     } catch (error) {
         console.error('Error creating the comment:', error);
         throw error;
